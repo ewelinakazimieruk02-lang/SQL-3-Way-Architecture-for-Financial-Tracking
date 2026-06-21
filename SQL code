@@ -1,0 +1,163 @@
+# I. SUBQUERIES
+
+SELECT
+  date,
+  month_date,
+  revenue,
+  SUM(revenue) OVER(PARTITION BY month_date ORDER BY date) AS account_revenue,
+  predict,
+  SUM(predict) OVER(PARTITION BY month_date ORDER BY date) AS account_predict,
+  (SUM(revenue) OVER(PARTITION BY month_date ORDER BY date) /
+   SUM(predict) OVER(PARTITION BY month_date ORDER BY date)) * 100
+     AS fulfillment_percent
+FROM (
+  SELECT
+    date,
+    DATE(EXTRACT(YEAR FROM date), EXTRACT(MONTH FROM date), 1) AS month_date,
+    SUM(revenue) AS revenue,
+    SUM(predict) AS predict
+  FROM (
+ 
+    SELECT
+      rp.date,
+      0 AS revenue,
+      SUM(rp.predict) AS predict
+    FROM data-analytics-mate.DA.revenue_predict AS rp
+    GROUP BY rp.date
+
+    UNION ALL
+
+    SELECT
+      s.date,
+      SUM(pr.price) AS revenue,
+      0 AS predict
+    FROM data-analytics-mate.DA.product AS pr
+    JOIN data-analytics-mate.DA.`order` AS o
+      ON pr.item_id = o.item_id
+    JOIN data-analytics-mate.DA.session AS s
+      ON o.ga_session_id = s.ga_session_id
+    GROUP BY s.date
+  ) AS revenue_vs_predict
+  GROUP BY date, month_date
+) AS date_data
+ORDER BY date;
+
+
+# II. CTE
+
+WITH predict AS (
+  SELECT
+    rp.date,
+    SUM(rp.predict) AS predict
+  FROM data-analytics-mate.DA.revenue_predict AS rp
+  GROUP BY rp.date
+),
+revenue AS (
+  SELECT
+    s.date,
+    SUM(pr.price) AS revenue
+  FROM data-analytics-mate.DA.product AS pr
+  JOIN data-analytics-mate.DA.`order` AS o
+    ON pr.item_id = o.item_id
+  JOIN data-analytics-mate.DA.session AS s
+    ON o.ga_session_id = s.ga_session_id
+  GROUP BY s.date
+),
+revenue_and_predict AS (
+  SELECT 
+    revenue.date,
+    revenue.revenue,
+    0 AS predict
+  FROM revenue
+
+  UNION ALL
+
+  SELECT
+    predict.date,
+    0 AS revenue,
+    predict.predict
+  FROM predict
+),
+daily_metrics AS (
+  SELECT
+    date,
+    DATE(EXTRACT(YEAR FROM date), EXTRACT(MONTH FROM date), 1) AS month_date,
+    SUM(revenue) AS revenue,
+    SUM(predict) AS predict
+  FROM revenue_and_predict
+  GROUP BY date, month_date
+)
+SELECT
+  date,
+  month_date,
+  revenue,
+  SUM(revenue) OVER (PARTITION BY month_date ORDER BY date) AS account_revenue,
+  predict,
+  SUM(predict) OVER (PARTITION BY month_date ORDER BY date) AS account_predict,
+  (SUM(revenue) OVER (PARTITION BY month_date ORDER BY date)
+   /
+   SUM(predict) OVER (PARTITION BY month_date ORDER BY date)
+  ) * 100 AS fulfillment_percent
+FROM daily_metrics
+ORDER BY date;
+
+
+# III. CREATED VIEW
+
+CREATE VIEW data-analytics-mate.Students.v_surname_view_task_ewelina_k AS
+  SELECT
+    s.date,
+    SUM(pr.price) AS revenue
+  FROM data-analytics-mate.DA.product AS pr
+  JOIN data-analytics-mate.DA.`order` AS o
+    ON pr.item_id = o.item_id
+  JOIN data-analytics-mate.DA.session AS s
+    ON o.ga_session_id = s.ga_session_id
+  GROUP BY s.date
+
+
+
+WITH predict AS (
+  SELECT
+    rp.date,
+    SUM(rp.predict) AS predict
+  FROM data-analytics-mate.DA.revenue_predict AS rp
+  GROUP BY rp.date
+),
+revenue_and_predict AS (
+  SELECT
+    v.date,
+    v.revenue,
+    0 AS predict
+  FROM data-analytics-mate.Students.v_surname_view_task_ewelina_k AS v
+
+  UNION ALL
+
+  SELECT
+    p.date,
+    0 AS revenue,
+    p.predict
+  FROM predict AS p
+),
+daily_metrics AS (
+  SELECT
+    date,
+    DATE(EXTRACT(YEAR FROM date), EXTRACT(MONTH FROM date), 1) AS month_date,
+    SUM(revenue) AS revenue,
+    SUM(predict) AS predict
+  FROM revenue_and_predict
+  GROUP BY date, month_date
+)
+SELECT
+  date,
+  month_date,
+  revenue,
+  SUM(revenue) OVER (PARTITION BY month_date ORDER BY date) AS account_revenue,
+  predict,
+  SUM(predict) OVER (PARTITION BY month_date ORDER BY date) AS account_predict,
+  (SUM(revenue) OVER (PARTITION BY month_date ORDER BY date)
+   /
+   SUM(predict) OVER (PARTITION BY month_date ORDER BY date)
+  ) * 100 AS fulfillment_percent
+FROM daily_metrics
+ORDER BY date;
